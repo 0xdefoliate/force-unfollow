@@ -1,0 +1,78 @@
+#!/usr/bin/env zsh
+
+API_ENDPOINT='https://api.github.com'
+
+# Just a shorthand.
+function py() {
+    python3 -c "$1"
+}
+
+function github::list_followers {
+    response=$(curl -L -s                         \
+         -H 'Accept: application/vnd.github+json' \
+         -H 'Authorization: Bearer '"$PAT"        \
+         -H 'X-GitHub-Api-Version: 2026-03-10'    \
+         "$API_ENDPOINT/user/followers"           \
+         | tr -d '\n'
+    )
+
+    py "import json;j='$response';print([follower['login'] for follower in json.loads(j)])"
+}
+
+function github::block_user {
+    curl -L -s                                    \
+         -X PUT                                   \
+         -H 'Accept: application/vnd.github+json' \
+         -H 'Authorization: Bearer '"$PAT"        \
+         -H 'X-GitHub-Api-Version: 2026-03-10'    \
+         "$API_ENDPOINT/user/blocks/$1"
+}
+
+function github::unblock_user {
+    curl -L -s                                    \
+         -X DELETE                                \
+         -H 'Accept: application/vnd.github+json' \
+         -H 'Authorization: Bearer '"$PAT"        \
+         -H 'X-GitHub-Api-Version: 2026-03-10'    \
+         "$API_ENDPOINT/user/blocks/$1"
+}
+
+function main {
+    local script_dir
+    local env_file
+
+    script_dir="$(dirname "${0:A}")"
+    env_file="$script_dir"/environment
+
+    if [ ! -f "$env_file" ]; then
+        printf "Missing env file!\n"
+        exit 1
+    fi
+
+    # shellcheck source="environment"
+    . "$env_file"
+
+    local followers
+    followers="$(github::list_followers)" # $followers here is a Python array
+
+    local blocklist
+
+    # Note that this returns a Python array.
+    blocklist="$(py "print([ user for user in $followers if user not in $ALLOWLISTED_USERS ])")"
+
+    # Convert the Python array into a bash-esque array.
+    # shellcheck disable=SC2207
+    blocklist=($(py "print(' '.join($blocklist))"))
+
+    if [ -z "${blocklist[*]}" ]; then
+        printf "No action needed!\n"
+        exit 0
+    fi
+
+    for blocked_user in "${blocklist[@]}"; do
+        github::block_user "$blocked_user"
+        github::unblock_user "$blocked_user"
+    done
+}
+
+main "$@"
