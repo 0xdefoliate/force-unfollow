@@ -3,7 +3,7 @@
 API_ENDPOINT='https://api.github.com'
 
 # Just a shorthand.
-function py() {
+function py {
     python3 -c "$1"
 }
 
