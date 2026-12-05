@@ -17,7 +17,7 @@ github_call_api() {
          -H 'Accept: application/vnd.github+json' \
          -H 'Authorization: Bearer '"$PAT"        \
          -H 'X-GitHub-Api-Version: 2026-03-10'    \
-         "$API_BASE_URL/$endpoint"
+         "$API_BASE_URL$endpoint"
 }
 
 github_followers() {
