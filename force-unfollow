@@ -10,7 +10,7 @@ github_call_api() {
     endpoint="$1"
 
     if [ "$2" = '-X' ]; then
-        optional_args+="-X $3"
+        optional_args="$optional_args -X $3"
     fi
 
     curl -L -s $optional_args                     \
