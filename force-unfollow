@@ -40,8 +40,8 @@ github_followers() {
 github_remove_follower() {
     follower="$1"
 
-    github_call_api '/user/blocks'"$follower" -X PUT
-    github_call_api '/user/blocks'"$follower" -X DELETE
+    github_call_api '/user/blocks/'"$follower" -X PUT
+    github_call_api '/user/blocks/'"$follower" -X DELETE
 }
 
 array_contains() {
