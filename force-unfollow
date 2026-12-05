@@ -32,10 +32,8 @@ github_call_api() {
 }
 
 github_followers() {
-    printf 'github_followers => ' 
-
     github_call_api '/user/followers' \
-        | jq -Mc '.[].login'          \
+        | jq -rMc '.[].login'         \
         | tr "$NEWLINE" ' '
 }
 
