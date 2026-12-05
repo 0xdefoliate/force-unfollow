@@ -1,77 +1,94 @@
 #!/usr/bin/env zsh
+set -e
 
-API_ENDPOINT='https://api.github.com'
+API_BASE_URL='https://api.github.com'
 
-# Just a shorthand.
-function py {
-    python3 -c "$1"
-}
+function github::_call_api {
 
-function github::list_followers {
-    response=$(curl -L -s                         \
+    local optional_args=""
+    local endpoint="$1"
+
+    if [[ ! $endpoint =~ ^/ ]]; then
+        printf 'Invalid endpoint: %s\n' "$endpoint" 1>&2
+        return 1
+    fi
+
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -X)
+                optional_args+="-X $2"
+                shift 2
+                ;;
+        esac
+    done
+
+    curl -L -s $optional_args                     \
          -H 'Accept: application/vnd.github+json' \
          -H 'Authorization: Bearer '"$PAT"        \
          -H 'X-GitHub-Api-Version: 2026-03-10'    \
-         "$API_ENDPOINT/user/followers"           \
-         | tr -d '\n'
-    )
-
-    py "import json;j='$response';print([follower['login'] for follower in json.loads(j)])"
+         "$API_BASE_URL/$1" | cat -v
 }
 
-function github::block_user {
-    curl -L -s                                    \
-         -X PUT                                   \
-         -H 'Accept: application/vnd.github+json' \
-         -H 'Authorization: Bearer '"$PAT"        \
-         -H 'X-GitHub-Api-Version: 2026-03-10'    \
-         "$API_ENDPOINT/user/blocks/$1"
+function github::followers {
+    github::_call_api '/user/followers' \
+        | jq -Mc '.[].login'            \
+        | tr $'\n' ' '
 }
 
-function github::unblock_user {
-    curl -L -s                                    \
-         -X DELETE                                \
-         -H 'Accept: application/vnd.github+json' \
-         -H 'Authorization: Bearer '"$PAT"        \
-         -H 'X-GitHub-Api-Version: 2026-03-10'    \
-         "$API_ENDPOINT/user/blocks/$1"
+function github::remove_follower {
+    local follower="$1"
+
+    github::_call_api '/user/blocks'"$follower" -X PUT
+    github::_call_api '/user/blocks'"$follower" -X DELETE
+}
+
+function array::contains {
+    local value="$1"    
+    local array=($(printf '%s' "$2"))
+
+    for element in $array; do
+        if [[ $element == "$value" ]]; then
+            return 0
+        fi
+    done
+
+    return 1
 }
 
 function main {
-    local script_dir
-    local env_file
+    local is_dryrun=
 
-    script_dir="$(dirname "${0:A}")"
-    env_file="$script_dir"/environment
+    if [[ $1 == "--dry-run" ]]; then
+        is_dryrun=yes
+    fi
 
-    if [ ! -f "$env_file" ]; then
-        printf "Missing env file!\n"
+    if [[ -z "$PAT" || -z "$ALLOWLISTED_USERS" ]]; then
+        printf 'Missing one of the following required environment variables:\n' 1>&2
+        printf '* $PAT\n' 1>&2
+        printf '* $ALLOWLISTED_USERS\n' 1>&2
+        printf '\nBoth of them must be provided.\n' 1>&2
+
         exit 1
     fi
 
-    # shellcheck source="environment"
-    . "$env_file"
-
-    local followers
-    followers="$(github::list_followers)" # $followers here is a Python array
-
-    local blocklist
-
-    # Note that this returns a Python array.
-    blocklist="$(py "print([ user for user in $followers if user not in $ALLOWLISTED_USERS ])")"
-
-    # Convert the Python array into a bash-esque array.
-    # shellcheck disable=SC2207
-    blocklist=($(py "print(' '.join($blocklist))"))
-
-    if [ -z "${blocklist[*]}" ]; then
-        printf "No action needed!\n"
-        exit 0
+    local followers=("1" "2" "3") # example follower list; gets overriden if not a dry run. 
+    if [ -z "$is_dryrun" ]; then
+        followers=($(github::followers))
     fi
 
-    for blocked_user in "${blocklist[@]}"; do
-        github::block_user "$blocked_user"
-        github::unblock_user "$blocked_user"
+    local blocklist=()
+    for follower in $followers; do
+        if ! array::contains "$follower" "$ALLOWLISTED_USERS"; then
+            blocklist+=("$follower")
+        fi
+    done
+
+    for follower in $blocklist; do
+        if [ -z "$is_dryrun" ]; then
+            github::remove_follower "$follower"
+        else
+            printf 'remove: %s\n' "$follower"
+        fi
     done
 }
 
