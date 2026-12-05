@@ -5,6 +5,13 @@ API_BASE_URL='https://api.github.com'
 NEWLINE='
 '
 
+debug() {
+    function="$1"
+    message="$2"
+
+    printf '=> DEBUG: (@%s): "%s"\n' "$function" "$message" 1>&2
+}
+
 github_call_api() {
     optional_args=""
     endpoint="$1"
@@ -12,6 +19,10 @@ github_call_api() {
     if [ "$2" = '-X' ]; then
         optional_args="$optional_args -X $3"
     fi
+
+    url="$API_BASE_URL$endpoint"
+
+    debug 'github_call_api' "URL: $url"
 
     curl -L -s $optional_args                     \
          -H 'Accept: application/vnd.github+json' \
@@ -21,6 +32,8 @@ github_call_api() {
 }
 
 github_followers() {
+    printf 'github_followers => ' 
+
     github_call_api '/user/followers' \
         | jq -Mc '.[].login'          \
         | tr "$NEWLINE" ' '
