@@ -1,0 +1,17 @@
+on:
+  schedule:
+    - cron: 0 0 1/4 * *
+
+jobs:
+  force-unfollow:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      
+      - name: Force unfollow
+        shell: zsh
+        env:
+          PAT: ${{ secrets.PAT }}
+          ALLOWLISTED_USERS: ${{ secrets.ALLOWLISTED_USERS }}
+        run: ./force-unfollow
