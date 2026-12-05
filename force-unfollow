@@ -1,68 +1,57 @@
-#!/usr/bin/env zsh
+#!/bin/sh
 set -e
 
 API_BASE_URL='https://api.github.com'
+NEWLINE='
+'
 
-function github::_call_api {
+github_call_api() {
+    optional_args=""
+    endpoint="$1"
 
-    local optional_args=""
-    local endpoint="$1"
-
-    if [[ ! $endpoint =~ ^/ ]]; then
-        printf 'Invalid endpoint: %s\n' "$endpoint" 1>&2
-        return 1
+    if [ "$2" = '-X' ]; then
+        optional_args+="-X $3"
     fi
-
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            -X)
-                optional_args+="-X $2"
-                shift 2
-                ;;
-        esac
-    done
 
     curl -L -s $optional_args                     \
          -H 'Accept: application/vnd.github+json' \
          -H 'Authorization: Bearer '"$PAT"        \
          -H 'X-GitHub-Api-Version: 2026-03-10'    \
-         "$API_BASE_URL/$1" | cat -v
+         "$API_BASE_URL/$endpoint" | cat -v
 }
 
-function github::followers {
-    github::_call_api '/user/followers' \
-        | jq -Mc '.[].login'            \
-        | tr $'\n' ' '
+github_followers() {
+    github_call_api '/user/followers' \
+        | jq -Mc '.[].login'          \
+        | tr "$NEWLINE" ' '
 }
 
-function github::remove_follower {
-    local follower="$1"
+github_remove_follower() {
+    follower="$1"
 
-    github::_call_api '/user/blocks'"$follower" -X PUT
-    github::_call_api '/user/blocks'"$follower" -X DELETE
+    github_call_api '/user/blocks'"$follower" -X PUT
+    github_call_api '/user/blocks'"$follower" -X DELETE
 }
 
-function array::contains {
-    local value="$1"    
-    local array=($(printf '%s' "$2"))
+array_contains() {
+    value="$1"
+    shift
 
-    for element in $array; do
-        if [[ $element == "$value" ]]; then
-            return 0
-        fi
+    for element in $@; do
+        [ "$element" = "$value" ] && return 0
     done
 
     return 1
 }
 
-function main {
-    local is_dryrun=
+main() {
+    is_dryrun=
 
-    if [[ $1 == "--dry-run" ]]; then
+    if [ "$1" = "--dry-run" ]; then
         is_dryrun=yes
     fi
 
-    if [[ -z "$PAT" || -z "$ALLOWLISTED_USERS" ]]; then
+    if [ -z "$PAT" ] || [ -z "$ALLOWLISTED_USERS" ]; then
         printf 'Missing one of the following required environment variables:\n' 1>&2
         printf '* $PAT\n' 1>&2
         printf '* $ALLOWLISTED_USERS\n' 1>&2
@@ -71,25 +60,25 @@ function main {
         exit 1
     fi
 
-    local followers=("1" "2" "3") # example follower list; gets overriden if not a dry run. 
+    followers="1 2 3" # example follower list; gets overriden if not a dry run. 
     if [ -z "$is_dryrun" ]; then
-        followers=($(github::followers))
+        followers="$(github_followers)"
     fi
 
-    local blocklist=()
+    blocklist=""
     for follower in $followers; do
-        if ! array::contains "$follower" "$ALLOWLISTED_USERS"; then
-            blocklist+=("$follower")
+        if ! array_contains "$follower" $ALLOWLISTED_USERS; then
+            blocklist="$blocklist $follower"
         fi
     done
 
     for follower in $blocklist; do
         if [ -z "$is_dryrun" ]; then
-            github::remove_follower "$follower"
+            github_remove_follower "$follower"
         else
             printf 'remove: %s\n' "$follower"
         fi
     done
 }
 
-main "$@"
+main $@
